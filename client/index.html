@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>NEXORA — Tutrice 3D</title>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Variables de couleur : src/styles/theme.css (thème partagé UI.1). */
+    html, body { height: 100%; }
+    body {
+      font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: var(--nx-bg);
+      color: var(--nx-navy);
+      height: 100vh;
+      overflow: hidden;
+    }
+    /* ---- Scène 3D plein écran ---- */
+    .scene-bg {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(180deg, var(--nx-bg) 0%, var(--nx-sky) 100%);
+    }
+    #webgl-canvas { display: block; width: 100%; height: 100%; }
+    .app-layout {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .app-layout > * { pointer-events: auto; }
+    .glass {
+      background: var(--nx-glass);
+      border: 1px solid var(--nx-glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--nx-shadow);
+      border-radius: var(--nx-radius);
+    }
+    /* ---- En-tête verre (haut gauche) ---- */
+    .app-header {
+      /* Au-dessus de la carte d'accueil : le menu utilisateur (panneau) doit rester cliquable. */
+      z-index: 30;
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px 14px;
+      max-width: min(480px, calc(100vw - 32px));
+    }
+    .brand-slot {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 44px;
+      border: 1px dashed var(--nx-grey);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6rem;
+      color: var(--nx-grey);
+      text-align: center;
+      line-height: 1.2;
+    }
+    .wordmark { display: flex; flex-direction: column; }
+    .wordmark svg { display: block; height: 30px; width: auto; }
+    .tagline {
+      margin-top: 4px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      color: var(--nx-navy);
+      text-transform: uppercase;
+    }
+    .tagline .beyond { color: var(--nx-red); }
+    .rule-red { margin-top: 6px; height: 2px; width: 100%; background: var(--nx-red); border-radius: 2px; }
+    /* ---- Motif triangles (haut droit) ---- */
+    .triangles {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      opacity: 0.55;
+    }
+    /* ---- Panneau d'accueil (gauche) ---- */
+    /* FIX.2 (B2) — carte d'accueil repliée après le premier message ; un bouton la rouvre. */
+    .hero-card.folded { display: none; }
+    .hero-reopen { position: absolute; top: 132px; left: 16px; z-index: 5; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(10, 29, 71, 0.25); background: rgba(255, 255, 255, 0.9); color: var(--nx-navy, #0A1D47); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .hero-reopen[hidden] { display: none; }
+    .hero-card {
+      position: absolute;
+      top: 132px;
+      left: 16px;
+      width: min(430px, calc(100vw - 32px));
+      max-height: calc(100vh - 170px);
+      overflow-y: auto;
+      padding: 20px 22px;
+    }
+    .hero-card h2 {
+      font-size: 1.15rem;
+      font-weight: 500;
+      line-height: 1.45;
+      color: var(--nx-navy);
+    }
+    .hero-card h2 strong { color: var(--nx-red); font-weight: 700; }
+    .capacities { list-style: none; margin-top: 14px; }
+    .capacity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 2px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--nx-navy-2);
+    }
+    .capacity + .capacity { border-top: 1px solid rgba(10, 29, 71, 0.12); }
+    .capacity svg { flex: 0 0 22px; }
+    .hero-actions { margin-top: 14px; display: flex; gap: 10px; }
+    .btn {
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 0.65rem 1.3rem;
+      border-radius: 999px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--nx-red); color: #fff; }
+    .btn-primary:hover { background: var(--nx-red-dark); }
+    .btn-secondary { background: transparent; color: var(--nx-navy); border-color: var(--nx-navy); }
+    .btn-secondary:hover { background: rgba(10, 29, 71, 0.06); }
+    /* ---- Chat (panneau verre, droite) ---- */
+    .chat-panel {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      bottom: 16px;
+      width: min(400px, calc(100vw - 32px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .chat-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(10, 29, 71, 0.1);
+    }
+    .chat-header h1 { font-size: 1rem; font-weight: 600; }
+    .avatar-state {
+      font-size: 0.72rem;
+      color: var(--nx-navy-2);
+      font-family: ui-monospace, monospace;
+      padding: 0.2rem 0.5rem;
+      background: rgba(20, 48, 111, 0.08);
+      border-radius: 6px;
+      margin-left: auto;
+    }
+    .demo-badge {
+      font-size: 0.72rem;
+      color: var(--nx-red-dark);
+      font-weight: 500;
+      padding: 0.2rem 0.55rem;
+      background: rgba(227, 27, 35, 0.08);
+      border: 1px solid rgba(227, 27, 35, 0.35);
+      border-radius: 6px;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .message {
+      max-width: 88%;
+      padding: 0.7rem 1rem;
+      border-radius: 1rem;
+      line-height: 1.5;
+      font-size: 0.92rem;
+      animation: fadeIn 0.25s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .message-user {
+      align-self: flex-end;
+      background: var(--nx-navy);
+      color: #fff;
+      border-bottom-right-radius: 0.25rem;
+    }
+    .message-assistant {
+      align-self: flex-start;
+      background: #fff;
+      color: var(--nx-navy);
+      border: 1px solid rgba(10, 29, 71, 0.12);
+      border-bottom-left-radius: 0.25rem;
+    }
+    /* FIX.2 — messages système (erreurs, dictée) lisibles : fond blanc, bordure rouge, texte bleu marine. */
+    .message-system {
+      align-self: stretch;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      color: var(--nx-navy, #0A1D47);
+      background: #fff;
+      border: 1px solid rgba(227, 27, 35, 0.35);
+      border-radius: 0.6rem;
+      padding: 0.5rem 0.75rem;
+    }
+    /* RAG.1 — passages des cours utilisés par la tutrice */
+    .message-sources { align-self: stretch; font-size: 0.82rem; background: var(--nx-gray-50, #f5f6f9); border: 1px solid rgba(10, 29, 71, 0.12); border-radius: 0.6rem; padding: 0.5rem 0.75rem; color: var(--nx-navy); }
+    .message-sources .rag-title { font-weight: 600; margin-bottom: 0.25rem; }
+    .message-sources .rag-source summary { cursor: pointer; padding: 0.15rem 0; }
+    .message-sources .rag-source.rag-cited summary { font-weight: 600; }
+    .message-sources .rag-source.rag-cited summary::after { content: ' · cité'; color: var(--nx-red); font-weight: 500; }
+    .message-sources .rag-excerpt { white-space: pre-wrap; max-height: 12rem; overflow: auto; background: #fff; border-radius: 0.4rem; padding: 0.4rem 0.6rem; margin: 0.25rem 0 0.4rem; }
+    .message-sources .rag-note { color: #5a6478; font-size: 0.75rem; margin-top: 0.25rem; }
+    .message-sources .rag-warning { color: #8F1316; background: rgba(227, 27, 35, 0.08); border-left: 3px solid #E31B23; border-radius: 6px; font-size: 0.8rem; font-weight: 500; margin-top: 0.4rem; padding: 0.35rem 0.5rem; }
+    .chat-input-area {
+      border-top: 1px solid rgba(10, 29, 71, 0.1);
+      padding: 0.8rem 0.9rem;
+      background: rgba(255, 255, 255, 0.5);
+    }
+    .input-row { display: flex; gap: 0.4rem; }
+    #chat-input {
+      flex: 1;
+      min-width: 0;
+      padding: 0.7rem 1.1rem;
+      border: 1px solid rgba(10, 29, 71, 0.25);
+      border-radius: 2rem;
+      background: #fff;
+      color: var(--nx-navy);
+      font-size: 0.95rem;
+      font-family: inherit;
+      outline: none;
+    }
+    #chat-input:focus { border-color: var(--nx-red); }
+    #chat-input:disabled { opacity: 0.6; }
+    /* VOIX.1 — indicateur d'enregistrement (point rouge, durée, niveau) et message de dictée. */
+    .dictation-status { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--nx-navy, #0A1D47); }
+    .dictation-status[hidden] { display: none; }
+    .rec-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #E31B23; animation: rec-blink 1s ease-in-out infinite; }
+    @keyframes rec-blink { 50% { opacity: 0.35; } }
+    .rec-time { font-variant-numeric: tabular-nums; min-width: 2.6rem; }
+    .rec-level { position: relative; width: 6rem; height: 0.4rem; border-radius: 0.2rem; background: rgba(10, 29, 71, 0.12); overflow: hidden; }
+    .rec-level-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #0A1D47; transition: width 0.1s linear; }
+    .sr-announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .dictation-note { font-size: 0.85rem; color: var(--nx-navy, #0A1D47); }
+    .input-row button {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 auto;
+      border: none;
+      border-radius: 50%;
+      background: #fff;
+      color: var(--nx-navy);
+      border: 1px solid rgba(10, 29, 71, 0.2);
+      font-size: 1.1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .input-row button:hover:not(:disabled) { border-color: var(--nx-navy); }
+    .input-row button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #send-btn {
+      width: auto;
+      padding: 0 1rem;
+      border-radius: 999px;
+      background: var(--nx-red);
+      border-color: var(--nx-red);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    #send-btn:hover:not(:disabled) { background: var(--nx-red-dark); }
+    .voice-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      margin-top: 0.6rem;
+      font-size: 0.75rem;
+      color: var(--nx-navy-2);
+    }
+    .voice-controls select {
+      background: #fff;
+      color: var(--nx-navy);
+      border: 1px solid rgba(10, 29, 71, 0.25);
+      border-radius: 6px;
+      padding: 0.2rem 0.4rem;
+      font-size: 0.75rem;
+      font-family: inherit;
+    }
+    .audio-banner {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem 0.9rem;
+      margin: 0.6rem 0.9rem 0;
+      background: rgba(227, 27, 35, 0.07);
+      border: 1px solid rgba(227, 27, 35, 0.4);
+      border-radius: 12px;
+      font-size: 0.8rem;
+      color: var(--nx-red-dark);
+    }
+    .audio-banner button {
+      padding: 0.4rem 0.9rem;
+      border: none;
+      border-radius: 999px;
+      background: var(--nx-red);
+      color: #fff;
+      font-weight: 600;
+      font-family: inherit;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .scene-audio-banner {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+    }
+    /* ---- Écran de chargement ---- */
+    #nx-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: linear-gradient(180deg, var(--nx-bg) 0%, var(--nx-sky) 100%);
+      transition: opacity 0.6s ease;
+    }
+    #nx-loader.done { opacity: 0; pointer-events: none; }
+    #nx-loader .bar {
+      width: min(320px, 70vw);
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(10, 29, 71, 0.12);
+      overflow: hidden;
+    }
+    #nx-loader .bar > div {
+      height: 100%;
+      width: 40%;
+      border-radius: 999px;
+      background: var(--nx-red);
+      animation: loadslide 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes loadslide { from { transform: translateX(-30%); } to { transform: translateX(180%); } }
+    #nx-loader p { font-size: 0.85rem; color: var(--nx-navy-2); }
+    .debug-panel[hidden] { display: none !important; }
+    /* UI.2 : bouton Paramètres (icône) et panneau d'état et de voix dans le panneau de discussion. */
+    .settings-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+      border: 1px solid var(--nx-line-strong, #C9D3DE); background: #fff; color: var(--nx-navy, #0A1D47);
+      flex: none; margin-left: auto;
+    }
+    .settings-btn:hover, .settings-btn[aria-expanded="true"] { border-color: var(--nx-navy, #0A1D47); }
+    /* UI.3 : petite fenêtre Paramètres, ancrée sous le bouton, listes au style des champs NEXORA. */
+    .settings-panel {
+      position: absolute; top: 58px; right: 14px; z-index: 20;
+      width: min(300px, calc(100% - 28px)); padding: 14px 16px 12px;
+      background: #fff; border: 1px solid #DCE3EA; border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(10, 29, 71, 0.18);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .settings-panel[hidden] { display: none; }
+    .settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .settings-head h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--nx-navy, #0A1D47); }
+    .settings-close { border: none; background: transparent; font-size: 1.4rem; line-height: 1; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; color: var(--nx-navy, #0A1D47); }
+    .settings-close:hover { background: rgba(10, 29, 71, 0.06); }
+    .settings-row { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .settings-row label { font-size: 0.85rem; font-weight: 500; color: var(--nx-navy, #0A1D47); }
+    .settings-panel select {
+      font: inherit; font-size: 0.92rem; width: 100%; padding: 0.55rem 0.9rem;
+      border: 1px solid #C9D3DE; border-radius: 12px; background: #fff; color: var(--nx-navy, #0A1D47);
+    }
+    .settings-panel select:focus { outline: none; border-color: var(--nx-navy, #0A1D47); box-shadow: 0 0 0 3px rgba(10, 29, 71, 0.12); }
+    .settings-engine { margin: 10px 0 0; font-size: 0.8rem; color: var(--nx-navy-2, #14306F); }
+    /* UI.3 : accueil de la discussion vide. */
+    .chat-welcome { padding: 18px 16px; color: var(--nx-navy, #0A1D47); }
+    .chat-welcome-title { font-weight: 600; font-size: 1rem; margin: 0 0 6px; }
+    .chat-welcome p { margin: 0 0 4px; font-size: 0.9rem; }
+    .chat-suggestions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .chat-suggest {
+      text-align: left; font: inherit; font-size: 0.88rem; padding: 0.55rem 0.8rem;
+      border-radius: 12px; border: 1px solid #C9D3DE; background: #fff; color: var(--nx-navy, #0A1D47); cursor: pointer;
+    }
+    .chat-suggest:hover { border-color: var(--nx-navy, #0A1D47); }
+    .debug-panel {
+      position: fixed;
+      /* §2C.6 : replié par défaut (jamais .open forcé) et jamais sur le
+         chat : sur ordinateur en bas-gauche au-dessus de la bannière son
+         (le panneau chat occupe tout le côté droit). */
+      bottom: 76px;
+      left: 16px;
+      z-index: 100;
+      max-width: min(350px, calc(100vw - 2rem));
+      /* §3.3 : contenu dans le viewport (jamais de dépassement vertical). */
+      max-height: min(480px, calc(100vh - 2rem));
+      overflow: auto;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid var(--nx-glass-border);
+      border-radius: 12px;
+      box-shadow: var(--nx-shadow);
+      font-size: 0.7rem;
+      font-family: ui-monospace, monospace;
+      color: var(--nx-navy);
+    }
+    .debug-panel summary { cursor: pointer; padding: 0.5rem; color: var(--nx-red-dark); }
+    #debug-content { padding: 0.5rem; max-height: min(400px, 60vh); overflow: auto; }
+    /* §2C.6 : champ >= 220 px à 1024 px (panneau 460 + boutons resserrés). */
+    @media (min-width: 1024px) {
+      .chat-panel { width: 460px; }
+      .input-row button { width: 40px; height: 40px; }
+      #send-btn { padding: 0 0.9rem; }
+      /* §2C.6 : "Plan large" centré dans la zone libre, au-dessus de la
+         bannière son (jamais sur le chat, les sélecteurs de voix ni
+         "Activer le son"). */
+      #frame-toggle-btn { left: calc((100vw - 492px) / 2) !important; bottom: 76px !important; }
+    }
+    @media (max-width: 1023px) {
+      .hero-card { display: none; }
+      .hero-card.open { display: block; top: auto; bottom: 46vh; max-height: 40vh; }
+      .chat-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 52vh; }
+      .triangles { display: none; }
+      .app-header { max-width: calc(100vw - 16px); }
+      /* §2C.6 : debug en haut-droit sous l'en-tête (jamais sur le champ). */
+      .debug-panel { top: 110px; bottom: auto; left: auto; right: 8px; max-width: min(300px, calc(100vw - 16px)); }
+      /* §2C.6 : cadrage forcé plein corps en étroit → bouton inutile, masqué
+         (il recouvrirait le chat en bas d'écran). */
+      #frame-toggle-btn { display: none !important; }
+    }
+    /* §2C.6 : à 375 px, ligne 1 = champ pleine largeur, ligne 2 =
+       Envoyer / micro / stop (le champ faisait 129 px en ligne unique). */
+    @media (max-width: 480px) {
+      .input-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+      #chat-input { grid-column: 1 / -1; width: 100%; }
+      .input-row button { width: 100%; height: 40px; border-radius: 12px; }
+      #send-btn { border-radius: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .message { animation: none; }
+      #nx-loader .bar > div { animation: none; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="scene-bg">
+    <canvas id="webgl-canvas"></canvas>
+  </div>
+
+  <div id="nx-loader" role="status" aria-label="Chargement de la tutrice NEXORA">
+    <!-- ANIM.1/UI.4 : même tracé que le logo de la page de connexion (wordmark) ; seul le viewBox est recadré
+         sur le contenu pour que le logo soit centré sur la barre. Même hauteur (30 px), même échelle. -->
+    <svg viewBox="-5 0 150 40" role="img" aria-label="NEXORA" style="display:block;overflow:visible;height:30px;width:112.5px">
+      <text x="0" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#0A1D47">NE</text>
+      <text x="52" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#E31B23" stroke="#9F9F9E" stroke-width="0.6">X</text>
+      <text x="76" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#0A1D47">ORA</text>
+      <circle cx="70" cy="6" r="3" fill="#E31B23"/>
+    </svg>
+    <div class="bar"><div></div></div>
+    <p>Chargement de la tutrice…</p>
+  </div>
+
+  <div class="app-layout">
+    <header class="app-header glass">
+      <!-- §3.3 : emplacement logo masqué tant qu'aucun vrai logo n'est déposé dans client/public/brand/. -->
+      <div class="brand-slot" title="Emplacement réservé au logo officiel" style="display: none;">LOGO</div>
+      <div class="wordmark">
+        <svg viewBox="0 0 220 40" role="img" aria-label="NEXORA">
+          <text x="0" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#0A1D47">NE</text>
+          <text x="52" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#E31B23" stroke="#9F9F9E" stroke-width="0.6">X</text>
+          <text x="76" y="30" font-family="Poppins, system-ui, sans-serif" font-size="30" font-weight="700" fill="#0A1D47">ORA</text>
+          <circle cx="70" cy="6" r="3" fill="#E31B23"/>
+        </svg>
+        <span class="tagline">Learning <span class="beyond">Beyond</span> Limits</span>
+        <span class="rule-red" aria-hidden="true"></span>
+      </div>
+    </header>
+
+    <svg class="triangles" width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
+      <polygon points="10,70 40,20 70,70" fill="none" stroke="#9F9F9E" stroke-width="2"/>
+      <polygon points="55,70 80,30 105,70" fill="none" stroke="#E31B23" stroke-width="2"/>
+      <polygon points="95,70 120,25 145,70" fill="none" stroke="#0A1D47" stroke-width="2"/>
+    </svg>
+
+    <button type="button" class="hero-reopen" id="hero-reopen" hidden aria-controls="hero-card">Présentation</button>
+    <section class="hero-card glass" id="hero-card" aria-label="Présentation NEXORA">
+      <h2>Une plateforme d'apprentissage intelligente et personnalisée, <strong>basée sur l'IA</strong></h2>
+      <ul class="capacities">
+        <li class="capacity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E31B23" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+          Apprentissage personnalisé
+        </li>
+        <li class="capacity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E31B23" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
+          Analyse intelligente
+        </li>
+        <li class="capacity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E31B23" stroke-width="1.8" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/></svg>
+          Ressources adaptées
+        </li>
+        <li class="capacity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E31B23" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>
+          Tuteur Conversationnel
+        </li>
+        <li class="capacity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E31B23" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9l-2 5-4 1 2-5z"/></svg>
+          Accompagnement interactif
+        </li>
+      </ul>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="hero-start">Commencer</button>
+      </div>
+    </section>
+
+    <aside class="chat-panel glass" aria-label="Conversation avec la tutrice">
+      <div class="chat-header">
+        <h1>Tutrice NEXORA</h1>
+        <div id="demo-mode-badge" class="demo-badge" style="display: none;">Mode démo : réponses simulées</div>
+        <button type="button" class="settings-btn" id="settings-btn" aria-label="Paramètres" aria-expanded="false" aria-controls="settings-panel" title="Paramètres">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.3.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+        </button>
+      </div>
+      <!-- UI.2 : état et réglages de voix derrière le bouton Paramètres (les identifiants restent inchangés). -->
+      <section class="settings-panel" id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>
+        <div class="settings-head">
+          <h2 id="settings-title">Paramètres</h2>
+          <button type="button" class="settings-close" id="settings-close" aria-label="Fermer les paramètres">×</button>
+        </div>
+        <div class="state-badge avatar-state" id="avatar-state" hidden>État: idle</div>
+        <div class="settings-row">
+          <label for="tts-mode">Moteur de voix</label>
+          <select id="tts-mode">
+            <option value="auto">Auto</option>
+            <option value="server">Serveur</option>
+            <option value="browser">Navigateur</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <label for="voice-select">Voix</label>
+          <select id="voice-select"><option value="">Défaut</option></select>
+        </div>
+        <div class="settings-row">
+          <label for="dictation-autosend"><input type="checkbox" id="dictation-autosend"> Envoyer directement après la dictée</label>
+        </div>
+        <p class="settings-engine" id="tts-engine-label" hidden></p>
+      </section>
+      <div id="tts-fallback-banner" class="audio-banner" style="display: none;">
+        <span id="tts-fallback-text"></span>
+      </div>
+      <div id="chat-container" class="chat-messages" role="log" aria-live="polite">
+        <!-- UI.3 : accueil de la discussion vide ; disparaît au premier message. -->
+        <div class="chat-welcome" id="chat-welcome">
+          <p class="chat-welcome-title">Bonjour, je suis la tutrice NEXORA.</p>
+          <p>Posez une question, ou choisissez une suggestion :</p>
+          <div class="chat-suggestions">
+            <button type="button" class="chat-suggest" data-text="Explique-moi les boucles for en Python">Explique-moi les boucles for en Python</button>
+            <button type="button" class="chat-suggest" data-text="Donne-moi un exercice">Donne-moi un exercice</button>
+            <button type="button" class="chat-suggest" data-text="Quelles sont mes lacunes ?">Quelles sont mes lacunes ?</button>
+          </div>
+        </div>
+      </div>
+      <div class="chat-input-area">
+        <div class="dictation-status" id="dictation-status" hidden></div>
+        <p class="sr-announcer" id="dictation-announce" role="status" aria-live="polite"></p>
+        <div class="input-row">
+          <input type="text" id="chat-input" placeholder="Écrivez votre message..." autocomplete="off" aria-label="Message" maxlength="4000">
+          <button id="send-btn" aria-label="Envoyer">Envoyer</button>
+          <button id="mic-btn" aria-label="Parler">🎤</button>
+          <button id="stop-btn" aria-label="Interrompre" disabled>⏹</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="audio-banner glass scene-audio-banner" id="audio-banner" style="display: flex;">
+      <span>🔇 Le son est désactivé</span>
+      <button id="enable-audio-btn" class="primary-btn">Activer le son</button>
+    </div>
+    <!-- §3.3 : bannière unique (audio-banner-chat supprimée, doublon sonore). -->
+
+    <details class="debug-panel" id="debug-panel" hidden>
+      <summary>Debug</summary>
+      <div id="debug-content"></div>
+    </details>
+  </div>
+  <script>
+    document.getElementById('hero-start')?.addEventListener('click', () => {
+      document.getElementById('hero-card')?.remove();
+      document.getElementById('chat-input')?.focus();
+    });
+    // UI.3 : fenêtre Paramètres (ouverture, fermeture par bouton, Échap, clic extérieur).
+    (function () {
+      const btn = document.getElementById('settings-btn');
+      const panel = document.getElementById('settings-panel');
+      const close = document.getElementById('settings-close');
+      if (!btn || !panel) return;
+      const setOpen = (open) => {
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        if (open) document.getElementById('tts-mode')?.focus({ preventScroll: true });
+        else btn.focus({ preventScroll: true });
+      };
+      btn.addEventListener('click', () => setOpen(panel.hidden));
+      close?.addEventListener('click', () => setOpen(false));
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && !panel.hidden) setOpen(false);
+      });
+      document.addEventListener('mousedown', (ev) => {
+        if (!panel.hidden && !panel.contains(ev.target) && !btn.contains(ev.target)) setOpen(false);
+      });
+      // Adresse ?settings=1 : fenêtre ouverte au chargement (tests et démonstrations), sans prendre le focus.
+      if (new URLSearchParams(location.search).get('settings') === '1') {
+        panel.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    })();
+    // UI.3 : suggestions (remplissent le champ sans l'envoyer) ; accueil retiré au premier message.
+    (function () {
+      const input = document.getElementById('chat-input');
+      const container = document.getElementById('chat-container');
+      const welcome = document.getElementById('chat-welcome');
+      if (!input || !container || !welcome) return;
+      welcome.addEventListener('click', (ev) => {
+        const t = ev.target.closest('.chat-suggest');
+        if (!t) return;
+        input.value = t.dataset.text || '';
+        input.focus();
+      });
+      const obs = new MutationObserver(() => {
+        const hasMessage = Array.from(container.children).some((c) => c !== welcome);
+        if (hasMessage) { welcome.remove(); obs.disconnect(); }
+      });
+      obs.observe(container, { childList: true });
+    })();
+  </script>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

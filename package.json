@@ -1,0 +1,40 @@
+{
+  "name": "vrm-avatar-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D VRM Avatar with LLM conversation, lip-sync and gestures",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:client": "npm run dev --workspace=client",
+    "dev:server": "npm run dev --workspace=server",
+    "build": "npm run build --workspaces",
+    "build:client": "npm run build --workspace=client",
+    "build:server": "npm run build --workspace=server",
+    "test": "npm run test --workspaces",
+    "kt": "node scripts/kt.mjs",
+    "content:check": "node --experimental-strip-types content/tools/check.mts",
+    "content:test": "node --experimental-strip-types --test content/tools/check.test.mts",
+    "typecheck:content": "tsc -p content/tools/tsconfig.json",
+    "lint": "npm run lint --workspaces",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "db:migrate": "npm run db:migrate --workspace=server",
+    "db:seed": "npm run db:seed --workspace=server",
+    "db:seed-subjects": "npm run db:seed-subjects --workspace=server",
+    "db:seed-exercises": "npm run db:seed-exercises --workspace=server",
+    "auth:create-admin": "npm run auth:create-admin --workspace=server",
+    "auth:seed-dev": "npm run auth:seed-dev --workspace=server"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "husky": "^9.0.11",
+    "prettier": "^3.2.5",
+    "typescript": "^5.4.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "client",
+    "server"
+  ]
+}
